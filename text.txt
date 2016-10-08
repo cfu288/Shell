@@ -1,0 +1,12 @@
+total 88K
+-rw-rw-r-- 1 cfu288 cfu288  989 Oct  7 13:40 README.txt
+-rwxrwxr-x 1 cfu288 cfu288  24K Oct  8 15:48 cs350sh
+-rw-rw-r-- 1 cfu288 cfu288  11K Oct  8 15:48 cs350sh.c
+-rw-rw-r-- 1 cfu288 cfu288 4.0K Oct  7 13:40 cs350sh1.c
+-rwxrwxr-x 1 cfu288 cfu288  11K Oct  8 15:48 in
+-rw-rw-r-- 1 cfu288 cfu288  254 Oct  7 13:40 in.c
+-rw-rw-r-- 1 cfu288 cfu288    9 Oct  8 01:23 lab
+-rw-rw-r-- 1 cfu288 cfu288  268 Oct  7 13:40 makefile
+-rwxrwxr-x 1 cfu288 cfu288 9.5K Oct  8 15:48 prog
+-rw-rw-r-- 1 cfu288 cfu288  413 Oct  7 13:40 prog.c
+-rwx------ 1 cfu288 cfu288   51 Oct  8 15:44 text.txt

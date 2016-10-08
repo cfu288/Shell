@@ -11,12 +11,8 @@
 
 #define KNRM  "\x1B[0m"
 #define KRED  "\x1B[31m"
-#define KGRN  "\x1B[32m"
 #define KYEL  "\x1B[33m"
 #define KBLU  "\x1B[34m"
-#define KMAG  "\x1B[35m"
-#define KCYN  "\x1B[36m"
-#define KWHT  "\x1B[37m"
 
 typedef struct {
     int p_id;
@@ -35,6 +31,11 @@ void str_cpy(char *dst, const char *src) {
    *dst = '\0';
 }
 
+void print_inputArr(){
+    int i =0;
+    while(inputArr != NULL && inputArr[i]!=NULL){printf("%s",inputArr[i]);i++;}
+}
+
 void printPrompt(){
     char cwd[4096];
     getcwd(cwd,sizeof(cwd));
@@ -49,68 +50,68 @@ void handler(int sig){ //simple handler for the sake of this project, legacy
     printPrompt();
 }
 
-int recursivePipe(char* const* cmds[], int index, int in_fd){
-    if(cmds[index+1] == NULL){ //last command, base case
-        if(dup2(in_fd, STDIN_FILENO) != -1) /*close(in_fd);  out to STDIN_FILENO (output) */
+void recursivePipe(char* cmds[10][10], int index, int in_fd){
+    if(cmds[index+1] == NULL ||cmds[index+1][0]==NULL){ //last command, base case
+        if(dup2(in_fd, STDIN_FILENO) != -1) close(in_fd);/*  out to STDIN_FILENO (output) */
         execvp(cmds[index][0],cmds[index]);
         fprintf(stderr, "exec failed\n");
     }
     else{
         int fd[2]; // create pipe for fork
         if(pipe(fd)==-1) fprintf(stderr, "pipe failed\n");
-        switch(fork()){
-            case -1: fprintf(stderr, "fork failed\n");
-            case 0: //Child
-                close(fd[0]); //close read
-                if(dup2(in_fd, STDIN_FILENO) != -1)  /* read in_fd from previous command */
-                if(dup2(fd[1], STDOUT_FILENO) != -1) /* write to fd[1] */
-                execvp(cmds[index][0], cmds[index]);
-                fprintf(stderr, "exec failed\n");
-            default: //Parent
-                close(fd[1]); //close write
-                close(in_fd); //close STDIN_FILENO
-                //Recursion, execute first command, pass read fd
-                recursivePipe(cmds, index+1, fd[0]); 
+        int pid = fork();
+        if(pid < 0) fprintf(stderr, "fork failed\n");
+        if(pid==0){ //Child
+            close(fd[0]); //close read
+            if(dup2(in_fd, STDIN_FILENO) != -1) close(in_fd);  /* read in_fd from previous command */
+            if(dup2(fd[1], STDOUT_FILENO) != -1) close(fd[1]);/* write to fd[1] */
+            execvp(cmds[index][0], cmds[index]);
+            fprintf(stderr, "exec failed\n");
+            exit(1);
+        }
+        if(pid>0){ //Parent
+            close(fd[1]); //close write
+            close(in_fd); //close STDIN_FILENO
+            recursivePipe(cmds, index+1, fd[0]);  //Recursion, execute first command, pass read fd
         }
     }
-    return 0;
 }
 
-int forkOut(char * file, char * command){
+pid_t forkOut(char * file, char * command[10]){
 	pid_t pid;
     pid = fork();
     if (pid == -1) {fprintf(stderr, "fork failed\n"); exit(1);}
     if (pid == 0) {
 	    //printf("%s \n",file);
         int fd = open(file, O_WRONLY|O_CREAT, S_IRUSR|S_IWUSR|S_IXUSR);
-        if(fd < 0)printf("FAIL 1");
+        if(fd < 0){printf("FAIL 1"); exit(1);}
         dup2(fd,1);
         close(fd);
-        execlp(command,command,(char*)NULL);
+        execvp(command[0], command);
         printf(KRED "x "KNRM);
         exit(1);
     }   
-    return 1;
+    return pid;
 }
 
-int forkIn(char * file, char * command){
+pid_t forkIn(char * file, char * command[10]){
 	pid_t pid;
     pid = fork();
     if (pid == -1) {fprintf(stderr, "fork failed\n"); exit(1);}
     if (pid == 0) {
 	    //printf("%s \n",file);
         int fd = open(file, O_RDONLY);
-        if(fd < 0)printf("File does not exit\n");
+        if(fd < 0){printf("File does not exit\n");exit(1);}
         dup2(fd,0);
         close(fd);
-        execlp(command,command,(char*)NULL);
+        execvp(command[0], command);
         printf(KRED "x "KNRM);
         exit(1);
     }   
-    return 1;
+    return pid;
 }
 
-void fork_command(char** inputArr, int alt, int wait){
+pid_t fork_command(char** inputArr, int alt, int wait){
 	int i;
     pid_t pid;
     pid = fork();
@@ -134,22 +135,26 @@ void fork_command(char** inputArr, int alt, int wait){
                 break;
             }
        }
-       int status;
-       if(wait == 1) waitpid(pid, &status, 0);
-    } 
+    }
+    return pid;
 }
 
-void init_listjobs(){
+void init_splitArr(){
     int i,j;
-    for(i = 0; i < 20; i++){
-        proccess proc = {0,""}; 
-        pidlist[i] = proc;
-    }
     for(i=0; i<10;i++){
         for(j=0; j<10;j++){
             cmds[i][j] = NULL;
         }
     }
+}
+
+void init_listjobs(){
+    int i;
+    for(i = 0; i < 20; i++){
+        proccess proc = {0,""}; 
+        pidlist[i] = proc;
+    }
+    init_splitArr();
 }
 
 void listjobs(){
@@ -167,6 +172,8 @@ void listjobs(){
     }
 }
 
+
+//Because I'm awful at allocating memory.
 void split_tokenize(){
     int i = 0, level=0;
     while(inputArr != NULL && inputArr[i] != NULL && i < n_spaces){
@@ -182,7 +189,7 @@ void split_tokenize(){
             //tmp = realloc(tmp, sizeof(char *) * tmp_spaces);
             //tmp[tmp_spaces-1]=inputArr[i];
             //tmp[tmp_spaces]=inputArr[i];
-            printf("<%s,%s> (%i,%i) ",inputArr[i],cmds[level][tmp_spaces], level, tmp_spaces);
+            //printf("<%s,%s> (%i,%i) ",inputArr[i],cmds[level][tmp_spaces], level, tmp_spaces);
             tmp_spaces++;
             i++;
         }
@@ -191,7 +198,7 @@ void split_tokenize(){
         //memcpy(savetmp,tmp, sizeof(char *)*tmp_spaces+1);
         //printf("tmp_spaces: %i\n", tmp_spaces);
         tmp_spaces=0; level++;
-        printf("\n");
+        //printf("\n");
         i++;
         //cmds_spaces++;
         //tmpptr = &tmp;
@@ -201,6 +208,36 @@ void split_tokenize(){
         //cmds[cmds_spaces-1] = tmp;
         //cmds = realloc(cmds, sizeof(char**)* (cmds_spaces+1));
         //cmds[cmds_spaces] = NULL;
+    }
+    printPrompt();
+}
+
+void split_tokenizeout(){
+    int i = 0, level=0;
+    while(inputArr != NULL && inputArr[i] != NULL && i < n_spaces){
+        int tmp_spaces=0;
+        while(inputArr[i]!= NULL && strcmp(inputArr[i],">") != 0 && i < n_spaces){ //no match
+            cmds[level][tmp_spaces] = inputArr[i];
+            tmp_spaces++;
+            i++;
+        }
+        tmp_spaces=0; level++;
+        i++;
+    }
+    printPrompt();
+}
+
+void split_tokenizein(){
+    int i = 0, level=0;
+    while(inputArr != NULL && inputArr[i] != NULL && i < n_spaces){
+        int tmp_spaces=0;
+        while(inputArr[i]!= NULL && strcmp(inputArr[i],"<") != 0 && i < n_spaces){ //no match
+            cmds[level][tmp_spaces] = inputArr[i];
+            tmp_spaces++;
+            i++;
+        }
+        tmp_spaces=0; level++;
+        i++;
     }
     printPrompt();
 }
@@ -233,18 +270,38 @@ void tokenize(char* line){
     inputArr[n_spaces] = NULL;
 }
 
+int check_in(){
+    int i;
+    for(i = 0; i < n_spaces;i++){
+        if(strcmp(inputArr[i],"<")==0){ //detect < or > for output redirect
+            return 1;
+        }
+    }
+    return 0;
+}
+
+int check_out(){    
+    int i;
+    for(i = 0; i < n_spaces;i++){
+        if(strcmp(inputArr[i],"<")==0){ //detect < or > for output redirect
+            return 1;
+        }
+    }
+    return 0;
+}
+
 int main(){
     char line[4096];
     init_listjobs();
     setbuf(stdout, NULL); //Remove buffer, print immediatly.
     signal(SIGCHLD, handler); //Signal handler (legacy)
-    printf(KBLU "Shell for cs350 HW1. Exit shell with q().\n" KNRM);	
+    printf(KBLU "Shell for cs350 HW2. Exit shell with q().\n" KNRM);	
     printPrompt();
     fgets(line, sizeof(line), stdin);
     while(strcmp(line,"q()\n") != 0){
         if(strcmp(line,"listjobs\n")==0){
+            printf("Note: unimplemented for hw2 pipes since not a requirement.");
             listjobs();         
-       //     printPrompt();
             fgets(line, sizeof(line), stdin);
         }
         else{
@@ -254,6 +311,7 @@ int main(){
             if(sizeof(inputArr) == 0 || inputArr == NULL || inputArr[0]==NULL){}
             else if(strcmp(inputArr[n_spaces-1],"&\n") == 0 || strcmp(inputArr[n_spaces-1],"&") == 0){ 
                 wait = 0;
+                //n_spaces--;
                 inputArr[n_spaces-1] = NULL;
                 printPrompt();
             }
@@ -261,47 +319,60 @@ int main(){
                 int status;
                 waitpid(atoi(inputArr[1]), &status, 0);
                 fgets(line, sizeof(line), stdin);
+                continue;
             }
+            pid_t pid;
+            if(sizeof(inputArr) == 0 || inputArr == NULL || inputArr[0]==NULL){}
             else{
-                //detect < or > for output redirect
                 int i = 0;
-                for(i = 0; i < n_spaces;i++){
-                    if(strcmp(inputArr[i],"|")==0){
+                for(i = 0; i < n_spaces;i++){//detect pipe
+                    if(inputArr[i]!=NULL && strcmp(inputArr[i],"|")==0){
                         alt = 1;
                         split_tokenize();
-                        print_cmds();
-                        //printf("filter\n");
-                        break;
+                        recursivePipe(cmds,0,STDIN_FILENO);
                     }
-                    if(strcmp(inputArr[i],"<")==0){
-                        alt = 1;
-                        if(i-1>=0) {command = strdup(inputArr[i-1]);alt++;}
-                        if(inputArr[i+1] != NULL) {alt++; file = strdup(inputArr[i+1]);}
-                        if(alt == 3){
-                            forkIn(file, command);
+                }
+                i=0;
+                if(alt == 0){//if no pipe detected
+                    for(i = 0; i < n_spaces;i++){
+                        if(inputArr[i]!=NULL && strcmp(inputArr[i],"<")==0){ //detect < or > for output redirect
+                            alt = 1;
+                            if(i-1>=0) {alt++;}
+                            if(inputArr[i+1] != NULL) {alt++; file = strdup(inputArr[i+1]);}
+                            if(alt == 3){
+                                split_tokenizein();
+                            //print_cmds();
+                            //print_inputArr();
+                                pid = forkIn(file, cmds[0]);
+                            }
+                            break;
                         }
-                        break;
-                    }
-                    if(strcmp(inputArr[i],">")==0){
-                        alt = 1;
-                        if(i-1>=0) {command = strdup(inputArr[i-1]);alt++;}
-                        if(inputArr[i+1]!=NULL) {alt++; file = strdup(inputArr[i+1]);}
-                        if(alt == 3){
-                            forkOut(file, command);
+                        if(inputArr[i]!=NULL && strcmp(inputArr[i],">")==0){
+                            alt = 1;
+                            if(i-1>=0) {alt++;}
+                            if(inputArr[i+1]!=NULL) {alt++; file = strdup(inputArr[i+1]);}
+                            if(alt == 3){
+                                split_tokenizeout();
+                                pid = forkOut(file, cmds[0]);
+                            }
+                            break;
                         }
-                        break;
                     }
                 }
             }
             if (alt == 0){	        
-                fork_command(inputArr, alt, wait);         
+                pid = fork_command(inputArr, alt, wait);         
             }
+            int status;
+            if(wait == 1 && pid != 0) waitpid(pid, &status, 0);
+            
             fgets(line, sizeof(line), stdin);
             if(command != NULL){free(command);}
             if(file != NULL){free(file);}
         }
     }
     free(inputArr);
+    init_splitArr();
 	return 0;
 }
 
