@@ -24,7 +24,8 @@ typedef struct {
 } proccess;
 proccess pidlist[20];
 char** inputArr = NULL;
-char**** cmds = NULL;
+//char*** cmds = NULL;
+char* cmds[10][10];
 int n_spaces=0, cmds_spaces=0;
 
 void str_cpy(char *dst, const char *src) {
@@ -139,10 +140,15 @@ void fork_command(char** inputArr, int alt, int wait){
 }
 
 void init_listjobs(){
-    int i;
+    int i,j;
     for(i = 0; i < 20; i++){
         proccess proc = {0,""}; 
         pidlist[i] = proc;
+    }
+    for(i=0; i<10;i++){
+        for(j=0; j<10;j++){
+            cmds[i][j] = NULL;
+        }
     }
 }
 
@@ -162,27 +168,56 @@ void listjobs(){
 }
 
 void split_tokenize(){
-    int i = 0;
+    int i = 0, level=0;
     while(inputArr != NULL && inputArr[i] != NULL && i < n_spaces){
-        //printf("%s ",inputArr[i]);
         //i++;
-        //char*** tmp;
-        //char** tmp[10];
-        //int tmp_spaces=0;
+        //char** tmp;
+        //char** tmpptr;
+        //char* tmp[10];
+        int tmp_spaces=0;
         while(inputArr[i]!= NULL && strcmp(inputArr[i],"|") != 0 && i < n_spaces){ //no match
-            
+            cmds[level][tmp_spaces] = inputArr[i];
+            //strcpy(cmds[level][tmp_spaces],inputArr[i]);
             //tmp_spaces++;
-            //tmp = realloc(tmp, sizeof(inputArr[i]) * tmp_spaces++);
+            //tmp = realloc(tmp, sizeof(char *) * tmp_spaces);
             //tmp[tmp_spaces-1]=inputArr[i];
-            printf("%s ",inputArr[i]);
-            i++; 
+            //tmp[tmp_spaces]=inputArr[i];
+            printf("<%s,%s> (%i,%i) ",inputArr[i],cmds[level][tmp_spaces], level, tmp_spaces);
+            tmp_spaces++;
+            i++;
         }
-        //tmp_spaces=0;
+        //tmp = realloc(tmp, sizeof(char *) * tmp_spaces+1);
+        //tmp[tmp_spaces] = NULL;
+        //memcpy(savetmp,tmp, sizeof(char *)*tmp_spaces+1);
+        //printf("tmp_spaces: %i\n", tmp_spaces);
+        tmp_spaces=0; level++;
         printf("\n");
+        i++;
         //cmds_spaces++;
-        //cmds = realloc(cmds, sizeof(tmp));
+        //tmpptr = &tmp;
+        //tmp = NULL;
+        //printf("newspaces: %d ",cmds_spaces);
+        //cmds = realloc(cmds, sizeof(char**)* (cmds_spaces));
         //cmds[cmds_spaces-1] = tmp;
+        //cmds = realloc(cmds, sizeof(char**)* (cmds_spaces+1));
+        //cmds[cmds_spaces] = NULL;
     }
+    printPrompt();
+}
+
+void print_cmds(){
+    int i = 0, j = 0;
+    while(i<10 && cmds[i]!= NULL && cmds[i][j] != NULL){
+        printf("Index %d: ",i);
+        while(j<10 && cmds[i][j] != NULL){
+            printf("[%s] ",cmds[i][j]);
+            j++;
+        }
+        printf("\n");
+        i++;
+        j=0;
+    }
+    printPrompt();
 }
 
 void tokenize(char* line){
@@ -195,7 +230,7 @@ void tokenize(char* line){
         token = strtok(NULL," \n");
     }
     inputArr = realloc (inputArr, sizeof (char*) * (n_spaces+1));
-    inputArr[n_spaces] = 0;
+    inputArr[n_spaces] = NULL;
 }
 
 int main(){
@@ -209,14 +244,13 @@ int main(){
     while(strcmp(line,"q()\n") != 0){
         if(strcmp(line,"listjobs\n")==0){
             listjobs();         
-            printPrompt();
+       //     printPrompt();
             fgets(line, sizeof(line), stdin);
         }
         else{
             int alt = 0, wait = 1;
             char *command = NULL, *file = NULL;
             tokenize(line);
-            split_tokenize();
             if(sizeof(inputArr) == 0 || inputArr == NULL || inputArr[0]==NULL){}
             else if(strcmp(inputArr[n_spaces-1],"&\n") == 0 || strcmp(inputArr[n_spaces-1],"&") == 0){ 
                 wait = 0;
@@ -234,7 +268,10 @@ int main(){
                 for(i = 0; i < n_spaces;i++){
                     if(strcmp(inputArr[i],"|")==0){
                         alt = 1;
-                        printf("filter\n");
+                        split_tokenize();
+                        print_cmds();
+                        //printf("filter\n");
+                        break;
                     }
                     if(strcmp(inputArr[i],"<")==0){
                         alt = 1;
